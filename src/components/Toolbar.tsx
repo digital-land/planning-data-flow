@@ -1,4 +1,6 @@
-import { useEndpointUrl } from '../context/EndpointUrlContext'
+import { useSearch } from '../context/searchContext'
+import type { SearchMode } from '../context/searchContext'
+import { parseEntityInput } from '../lib/provenanceModel'
 
 const LEGEND = [
   { color: '#10b981', label: 'Data Source' },
@@ -7,13 +9,15 @@ const LEGEND = [
   { color: '#ef4444', label: 'Output' }
 ]
 
-const MODE_TABS = [
-  { id: 'endpoint', label: 'Endpoint search', disabled: false },
-  { id: 'entity',   label: 'Entity search',   disabled: true  },
+const MODE_TABS: { id: SearchMode; label: string }[] = [
+  { id: 'endpoint', label: 'Endpoint search' },
+  { id: 'entity',   label: 'Entity search' },
 ]
 
 export default function Toolbar() {
-  const { endpointUrl, setEndpointUrl } = useEndpointUrl()
+  const { mode, setMode, endpointUrl, setEndpointUrl, entityInput, setEntityInput } = useSearch()
+  const isEntity = mode === 'entity'
+  const entityInvalid = isEntity && entityInput.trim() !== '' && parseEntityInput(entityInput) == null
 
   return (
     <header
@@ -30,40 +34,45 @@ export default function Toolbar() {
       <strong style={{ fontSize: 15, color: 'var(--text)', whiteSpace: 'nowrap' }}>Planning Data Flow Map</strong>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 6, padding: 3, flexShrink: 0 }}>
-        {MODE_TABS.map((tab) => (
-          <button
-            key={tab.id}
-            disabled={tab.disabled}
-            style={{
-              padding: '4px 10px',
-              fontSize: 12,
-              borderRadius: 4,
-              border: 'none',
-              cursor: tab.disabled ? 'not-allowed' : 'default',
-              background: !tab.disabled ? 'var(--surface)' : 'transparent',
-              color: tab.disabled ? 'var(--text-muted)' : 'var(--text)',
-              fontWeight: !tab.disabled ? 600 : 400,
-              boxShadow: !tab.disabled ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
-              opacity: tab.disabled ? 0.5 : 1,
-            }}
-          >
-            {tab.label}
-          </button>
-        ))}
+        {MODE_TABS.map((tab) => {
+          const active = tab.id === mode
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setMode(tab.id)}
+              aria-pressed={active}
+              style={{
+                padding: '4px 10px',
+                fontSize: 12,
+                borderRadius: 4,
+                border: 'none',
+                cursor: active ? 'default' : 'pointer',
+                background: active ? 'var(--surface)' : 'transparent',
+                color: active ? 'var(--text)' : 'var(--text-muted)',
+                fontWeight: active ? 600 : 400,
+                boxShadow: active ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
+              }}
+            >
+              {tab.label}
+            </button>
+          )
+        })}
       </div>
 
       <input
         type="text"
-        placeholder="Paste endpoint URL…"
-        value={endpointUrl}
-        onChange={(e) => setEndpointUrl(e.target.value)}
+        placeholder={isEntity ? 'Entity number or planning.data.gov.uk entity URL…' : 'Paste endpoint URL…'}
+        value={isEntity ? entityInput : endpointUrl}
+        onChange={(e) => (isEntity ? setEntityInput : setEndpointUrl)(e.target.value)}
+        aria-invalid={entityInvalid}
+        title={entityInvalid ? 'Enter an entity number, e.g. 44000001' : undefined}
         style={{
           flex: 1,
           maxWidth: 520,
           margin: '0 auto',
           padding: '6px 10px',
           fontSize: 12,
-          border: '1px solid var(--node-border)',
+          border: `1px solid ${entityInvalid ? '#ef4444' : 'var(--node-border)'}`,
           borderRadius: 5,
           background: 'var(--bg)',
           color: 'var(--text)',

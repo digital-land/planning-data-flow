@@ -7,6 +7,12 @@ export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
+      // files.planning.data.gov.uk doesn't send CORS headers yet
+      '/files': {
+        target: 'https://files.planning.data.gov.uk',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/files/, ''),
+      },
       '/datasette': {
         target: 'https://datasette.planning.data.gov.uk',
         changeOrigin: true,
