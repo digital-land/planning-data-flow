@@ -1,5 +1,8 @@
-// In dev, requests are proxied via Vite to avoid CORS.
-// In production, set VITE_DATASETTE_URL to the real origin.
+import type { EndpointStatus } from '../lib/provenanceModel'
+
+// Datasette sends Access-Control-Allow-Origin: *, so requests go direct to
+// production by default. Override with VITE_DATASETTE_URL (e.g. "/datasette"
+// to use the Vite dev proxy, or another Datasette host).
 const BASE_URL = import.meta.env.VITE_DATASETTE_URL ?? 'https://datasette.planning.data.gov.uk'
 
 // ---- Types ----------------------------------------------------------------
@@ -460,4 +463,65 @@ export async function getIssueTypeSummary(
     { resource: resourceHash },
   )
   return result.items
+}
+
+// ---- Endpoint status (for entity provenance) ------------------------------
+
+/**
+ * Look up whether endpoints are still active. The provenance file doesn't say.
+ * - digital-land.endpoint has an end_date for every endpoint
+ * - performance.endpoint_dataset_summary has the latest collection status for
+ *   active endpoints only
+ */
+export async function getEndpointStatuses(
+  endpointHashes: string[],
+  dataset: string,
+): Promise<Map<string, EndpointStatus>> {
+  const statuses = new Map<string, EndpointStatus>()
+  const CHUNK = 50 // keep request URLs well under CDN limits
+
+  for (let i = 0; i < endpointHashes.length; i += CHUNK) {
+    const chunk = endpointHashes.slice(i, i + CHUNK)
+    const params: Record<string, string> = { dataset }
+    const placeholders = chunk.map((hash, j) => {
+      params[`e${j}`] = hash
+      return `:e${j}`
+    })
+    const inList = placeholders.join(', ')
+
+    const [endpoints, health] = await Promise.all([
+      query<{ endpoint: string; end_date: string }>(
+        'digital-land',
+        `select endpoint, end_date from endpoint where endpoint in (${inList})`,
+        params,
+      ),
+      query<{
+        endpoint: string
+        latest_status: string
+        latest_exception: string
+        latest_log_entry_date: string
+      }>(
+        'performance',
+        `select endpoint, latest_status, latest_exception, latest_log_entry_date
+         from endpoint_dataset_summary
+         where endpoint in (${inList}) and dataset = :dataset`,
+        params,
+      ),
+    ])
+
+    for (const row of endpoints.items) {
+      statuses.set(row.endpoint, { endpoint: row.endpoint, endDate: row.end_date || undefined })
+    }
+    for (const row of health.items) {
+      const existing = statuses.get(row.endpoint) ?? { endpoint: row.endpoint }
+      statuses.set(row.endpoint, {
+        ...existing,
+        latestStatus: row.latest_status || undefined,
+        latestException: row.latest_exception || undefined,
+        latestLogEntryDate: row.latest_log_entry_date || undefined,
+      })
+    }
+  }
+
+  return statuses
 }

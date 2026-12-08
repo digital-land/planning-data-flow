@@ -32,16 +32,41 @@ Endpoint ─┬─► Endpoint Health
 
 ---
 
+## Entity search
+
+The **Entity search** tab runs the trace in reverse. Enter an entity number (or paste a `planning.data.gov.uk/entity/…` URL) and the graph shows every endpoint URL that has supplied data for that entity:
+
+```
+Source endpoint ─┐
+Source endpoint ─┼──► Current facts ──► Entity
+Source endpoint ─┘
+```
+
+| Node | What it does |
+|---|---|
+| **Source endpoint** (one per endpoint) | Endpoint URL, organisation, active/ended status, the resources collected from it, and which current fields it supplies. Fields no other endpoint supplies are outlined. An ended endpoint that is still the only source of a current fact gets a warning. Active endpoints have a button to trace forward in endpoint search |
+| **Current facts** | The entity's current facts, each with a dot per endpoint that asserts it (filled = active, hollow = ended). Click a fact to highlight only the endpoints behind it |
+| **Entity** | The entity from the Planning Data Platform API |
+
+Edges show how many current facts each endpoint supplies. Animated green edges are active endpoints. Dashed grey edges are ended endpoints or endpoints whose facts have all been superseded.
+
+Data comes from the entity provenance document at `files.planning.data.gov.uk/entity-provenance/{entity}.json` (facts → statements → resources → endpoints). The provenance file doesn't record whether an endpoint is still active, so that's looked up in Datasette (`digital-land.endpoint.end_date` and `performance.endpoint_dataset_summary`).
+
+Deep links: `?entity=44000001` opens entity search; `?endpoint=<url-encoded endpoint URL>` opens endpoint search.
+
+Useful examples: `19100001` (one ended endpoint, still the only source), `44000001` (four endpoints from two organisations, two ended), `1800003` (one endpoint, 956 resources).
+
+---
+
 ## Data sources
 
-Each node is backed by one of two APIs:
+Each node is backed by one of three sources:
 
-| API | Used for |
-|---|---|
-| [Planning Data Platform](https://www.planning.data.gov.uk) | Fact, entity and task lookups |
-| [Datasette](https://datasette.planning.data.gov.uk) | Everything else (see below) |
-
-Both send `Access-Control-Allow-Origin: *`, so the browser calls them directly.
+| Source | Used for | CORS |
+|---|---|---|
+| [Planning Data Platform](https://www.planning.data.gov.uk) | Fact, entity and task lookups | ✅ called directly |
+| [Datasette](https://datasette.planning.data.gov.uk) | Endpoint search nodes, endpoint status (see below) | ✅ called directly |
+| [Planning Data Files](https://files.planning.data.gov.uk) | Entity provenance documents | ❌ not yet. Uses the `/files` Vite proxy in dev |
 
 Datasette databases used:
 
@@ -74,7 +99,15 @@ bun install
 bun run dev
 ```
 
-Both APIs are called directly. Set `VITE_DATASETTE_URL=/datasette` to route Datasette through the Vite dev proxy instead.
+The Platform API and Datasette are called directly. Set `VITE_DATASETTE_URL=/datasette` to route Datasette through the Vite dev proxy instead.
+
+Entity provenance files are fetched through the `/files` Vite proxy in dev, because `files.planning.data.gov.uk` doesn't send CORS headers. Override with `VITE_FILES_URL`.
+
+Run the unit tests with:
+
+```bash
+bun test
+```
 
 ---
 
@@ -86,6 +119,8 @@ bun run deploy
 
 This builds the app and pushes the `dist` folder to the `gh-pages` branch, which GitHub Pages serves at:
 **https://pooleycodes.github.io/planning-data-flow/**
+
+> **Note:** Entity search won't load on the live site until `files.planning.data.gov.uk` sends `Access-Control-Allow-Origin` for `entity-provenance/*`. In production the app requests that host directly, so no code change is needed once CORS is enabled.
 
 
 ---

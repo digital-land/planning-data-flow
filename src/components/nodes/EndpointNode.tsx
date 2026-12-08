@@ -4,7 +4,7 @@ import type { NodeProps } from '@xyflow/react'
 import { getEndpointResourceSummary } from '../../services/datasette'
 import type { EndpointResourceSummary } from '../../services/datasette'
 import ApiInfo from '../ApiInfo'
-import { useEndpointUrl } from '../../context/EndpointUrlContext'
+import { useEndpointUrl } from '../../context/searchContext'
 
 const API_ENDPOINT = '/performance?sql=select * from endpoint_dataset_resource_summary where endpoint_url = :endpoint_url'
 
