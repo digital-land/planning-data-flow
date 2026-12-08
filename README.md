@@ -122,7 +122,7 @@ bun run deploy
 ```
 
 This builds the app and pushes the `dist` folder to the `gh-pages` branch, which GitHub Pages serves at:
-**https://pooleycodes.github.io/planning-data-flow/**
+**https://digital-land.github.io/planning-data-flow/**
 
 > **Note:** Entity search won't load on the live site until `files.planning.data.gov.uk` sends `Access-Control-Allow-Origin` for `entity-provenance/*`. In production the app requests that host directly, so no code change is needed once CORS is enabled.
 
