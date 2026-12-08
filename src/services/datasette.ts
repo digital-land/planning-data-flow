@@ -58,13 +58,19 @@ export function buildSelect(opts: SelectOptions): string {
  *
  * @param database  - e.g. "digital-land"
  * @param sql       - raw SQL string (use buildSelect() to construct)
+ * @param params    - values for named `:param` placeholders in the SQL.
+ *                    Datasette binds these safely, so use them for any user input.
  */
 export async function query<T = Record<string, unknown>>(
   database: string,
   sql: string,
+  params: Record<string, string> = {},
 ): Promise<DatasetteResponse<T>> {
   const url = new URL(`${BASE_URL}/${database}.json`, window.location.origin)
   url.searchParams.set('sql', sql)
+  for (const [key, value] of Object.entries(params)) {
+    url.searchParams.set(key, value)
+  }
   url.searchParams.set('_shape', 'array') // ask datasette for array-of-objects shape
 
   const response = await fetch(url.toString(), {
@@ -344,4 +350,114 @@ export async function queryResourceEndpoints(
 
   const total = countResult.items[0]?.count ?? 0
   return { items: result.items, total }
+}
+
+// ---- Performance database -------------------------------------------------
+// Summary tables built from the same parquet files that back the pipeline
+// internal API's /performance endpoints.
+
+const PERFORMANCE_DB = 'performance'
+
+// performance.endpoint_dataset_resource_summary
+export type EndpointResourceSummary = {
+  organisation?: string
+  organisation_name?: string
+  cohort?: string
+  dataset?: string
+  collection?: string
+  pipeline?: string
+  endpoint?: string
+  endpoint_url?: string
+  resource?: string
+  resource_start_date?: string
+  resource_end_date?: string
+  latest_log_entry_date?: string
+  mapping_field?: string | null
+  non_mapping_field?: string | null
+}
+
+/**
+ * Map an endpoint URL to its dataset, organisation, endpoint hash and resource.
+ * An endpoint URL can be shared by several organisations, so rows are ordered
+ * most recently logged first.
+ */
+export async function getEndpointResourceSummary(
+  endpointUrl: string,
+): Promise<EndpointResourceSummary[]> {
+  const result = await query<EndpointResourceSummary>(
+    PERFORMANCE_DB,
+    `select * from endpoint_dataset_resource_summary
+     where endpoint_url = :endpoint_url
+     order by latest_log_entry_date desc`,
+    { endpoint_url: endpointUrl },
+  )
+  return result.items
+}
+
+// performance.endpoint_dataset_summary
+export type EndpointHealth = {
+  organisation?: string
+  dataset?: string
+  endpoint?: string
+  endpoint_url?: string
+  documentation_url?: string
+  resource?: string
+  latest_status?: string
+  latest_exception?: string
+  latest_log_entry_date?: string
+  entry_date?: string
+  end_date?: string
+  latest_resource_start_date?: string
+  resource_end_date?: string
+}
+
+/** Latest collection status for an endpoint URL. */
+export async function getEndpointHealth(
+  endpointUrl: string,
+): Promise<EndpointHealth[]> {
+  const result = await query<EndpointHealth>(
+    PERFORMANCE_DB,
+    `select * from endpoint_dataset_summary
+     where endpoint_url = :endpoint_url
+     order by latest_log_entry_date desc`,
+    { endpoint_url: endpointUrl },
+  )
+  return result.items
+}
+
+// performance.endpoint_dataset_issue_type_summary
+export type IssueTypeSummary = {
+  organisation?: string
+  organisation_name?: string
+  dataset?: string
+  endpoint?: string
+  endpoint_url?: string
+  resource?: string
+  issue_type?: string
+  field?: string
+  severity?: string
+  responsibility?: string
+  count_issues?: number
+}
+
+/**
+ * Issue counts grouped by issue type and field for a resource.
+ * The table stores a placeholder row with a null issue_type for resources
+ * that have no issues, so those are filtered out. A resource shared by several
+ * organisations/endpoints repeats the same rows, so they are collapsed.
+ */
+export async function getIssueTypeSummary(
+  resourceHash: string,
+): Promise<IssueTypeSummary[]> {
+  const result = await query<IssueTypeSummary>(
+    PERFORMANCE_DB,
+    `select resource, dataset, issue_type, field, severity, responsibility,
+            max(count_issues) as count_issues
+     from endpoint_dataset_issue_type_summary
+     where resource = :resource and issue_type is not null
+     group by resource, dataset, issue_type, field, severity, responsibility
+     order by count_issues desc`,
+    { resource: resourceHash },
+  )
+  return result.items
 }
