@@ -23,9 +23,13 @@ import type { EntityGraphEdgeData } from '../lib/entityGraph'
 import EntityNode from './nodes/EntityNode'
 import SourceEndpointNode from './nodes/SourceEndpointNode'
 import ProvenanceFactsNode from './nodes/ProvenanceFactsNode'
+import EndpointResourcesNode from './nodes/EndpointResourcesNode'
+import EndpointFactsNode from './nodes/EndpointFactsNode'
 
 const nodeTypes = {
   sourceEndpoint: SourceEndpointNode,
+  endpointResources: EndpointResourcesNode,
+  endpointFacts: EndpointFactsNode,
   provenanceFacts: ProvenanceFactsNode,
   entity: EntityNode,
 }

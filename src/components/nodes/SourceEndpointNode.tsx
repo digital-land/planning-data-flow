@@ -1,17 +1,15 @@
-import { useState } from 'react'
 import { Handle, Position } from '@xyflow/react'
 import type { NodeProps } from '@xyflow/react'
 import ApiInfo from '../ApiInfo'
 import { useSearch } from '../../context/searchContext'
-import { useEntitySelection } from '../../context/entitySelectionContext'
+import { useRowDimmed } from '../../context/entitySelectionContext'
 import { STATE_COLOUR } from '../../lib/entityGraph'
 import type { SourceEndpointNodeData } from '../../lib/entityGraph'
 import { isOrphanedSource } from '../../lib/provenanceModel'
 import type { EndpointState, EndpointStatus } from '../../lib/provenanceModel'
+import { labelCell, nodeFrame, short, valueCell } from './entityNodeStyles'
 
-const API_ENDPOINT = 'provenance: endpoints[], resources[]\nstatus: digital-land.endpoint + performance.endpoint_dataset_summary'
-
-const short = (hash: string) => hash.slice(0, 10)
+const API_ENDPOINT = 'provenance: endpoints[]\nstatus: digital-land.endpoint + performance.endpoint_dataset_summary'
 
 function statusLabel(state: EndpointState, status?: EndpointStatus): string {
   switch (state) {
@@ -26,40 +24,16 @@ function statusLabel(state: EndpointState, status?: EndpointStatus): string {
   }
 }
 
-const labelCell = {
-  padding: '3px 6px 3px 0',
-  color: 'var(--text-muted)',
-  whiteSpace: 'nowrap' as const,
-  verticalAlign: 'top' as const,
-  fontWeight: 500,
-}
-const valueCell = { padding: '3px 0', color: 'var(--text)', wordBreak: 'break-all' as const }
-
 export default function SourceEndpointNode({ data, selected }: NodeProps) {
   const { summary, status, state } = data as SourceEndpointNodeData
   const { traceEndpoint } = useSearch()
-  const { selectedFact, highlightedEndpoints } = useEntitySelection()
-  const [showResources, setShowResources] = useState(false)
+  const dimmed = useRowDimmed(summary.endpoint)
 
   const colour = STATE_COLOUR[state]
-  const dimmed = selectedFact != null && !highlightedEndpoints.has(summary.endpoint)
   const orphaned = isOrphanedSource(summary, state)
-  const sole = new Set(summary.soleSourceFields)
-  const latest = summary.resources[0]
 
   return (
-    <div
-      style={{
-        background: 'var(--node-bg)',
-        border: `2px ${state === 'ended' ? 'dashed' : 'solid'} ${selected ? 'var(--node-selected)' : colour}`,
-        borderRadius: 8,
-        padding: '10px 14px',
-        width: 380,
-        opacity: dimmed ? 0.35 : 1,
-        transition: 'opacity 150ms',
-        boxShadow: selected ? '0 0 0 3px rgba(59,130,246,0.2)' : '0 1px 4px rgba(0,0,0,0.1)',
-      }}
-    >
+    <div style={nodeFrame({ colour, selected, dimmed, dashed: state === 'ended', width: 360 })}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
         <strong style={{ fontSize: 13, color: 'var(--text)' }}>
           {summary.organisations.join(', ') || 'Unknown organisation'}
@@ -126,101 +100,14 @@ export default function SourceEndpointNode({ data, selected }: NodeProps) {
               <td style={{ ...valueCell, color: '#ef4444' }}>{status.latestException}</td>
             </tr>
           )}
-          <tr>
-            <td style={labelCell}>Resources</td>
-            <td style={valueCell}>
-              {summary.resources.length}
-              {summary.firstStartDate && (
-                <span style={{ color: 'var(--text-muted)' }}>
-                  {' '}· {summary.firstStartDate}
-                  {summary.lastStartDate !== summary.firstStartDate && ` → ${summary.lastStartDate}`}
-                </span>
-              )}
-            </td>
-          </tr>
-          {latest && (
+          {summary.sources[0]?.licence && (
             <tr>
-              <td style={labelCell}>Latest resource</td>
-              <td style={{ ...valueCell, fontFamily: 'ui-monospace, monospace' }} title={latest.resource}>
-                {short(latest.resource)}…{' '}
-                <span style={{ fontFamily: 'inherit', color: latest.endDate ? 'var(--text-muted)' : '#10b981' }}>
-                  {latest.endDate ? `ended ${latest.endDate}` : 'in use'}
-                </span>
-              </td>
+              <td style={labelCell}>Licence</td>
+              <td style={valueCell}>{summary.sources.map((s) => s.licence).filter(Boolean).join(', ')}</td>
             </tr>
           )}
         </tbody>
       </table>
-
-      <div style={{ marginTop: 8 }}>
-        <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 500, marginBottom: 4 }}>
-          Supplies {summary.currentFactCount} current fact{summary.currentFactCount === 1 ? '' : 's'}
-        </div>
-        {summary.currentFields.length > 0 ? (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-            {summary.currentFields.map((field) => (
-              <span
-                key={field}
-                title={sole.has(field) ? 'Only this endpoint supplies this field' : 'Also supplied by another endpoint'}
-                style={{
-                  fontSize: 10,
-                  padding: '1px 6px',
-                  borderRadius: 10,
-                  border: `1px solid ${sole.has(field) ? colour : 'var(--node-border)'}`,
-                  color: 'var(--text)',
-                  fontWeight: sole.has(field) ? 600 : 400,
-                }}
-              >
-                {field}
-              </span>
-            ))}
-          </div>
-        ) : (
-          <p style={{ margin: 0, fontSize: 11, color: 'var(--text-muted)' }}>
-            None. Its facts have all been superseded.
-          </p>
-        )}
-      </div>
-
-      {summary.resources.length > 0 && (
-        <div style={{ marginTop: 8 }}>
-          <button
-            className="nodrag"
-            onClick={() => setShowResources((v) => !v)}
-            style={{
-              background: 'none',
-              border: 'none',
-              padding: 0,
-              fontSize: 11,
-              color: 'var(--accent)',
-              cursor: 'pointer',
-            }}
-          >
-            {showResources ? '▾ Hide' : '▸ Show'} {summary.resources.length} resource{summary.resources.length === 1 ? '' : 's'}
-          </button>
-          {showResources && (
-            <div className="nodrag nowheel" style={{ maxHeight: 180, overflowY: 'auto', marginTop: 4 }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 10 }}>
-                <tbody>
-                  {summary.resources.map((r) => (
-                    <tr key={r.resource}>
-                      <td style={{ padding: '2px 6px 2px 0', fontFamily: 'ui-monospace, monospace' }} title={r.resource}>
-                        {short(r.resource)}…
-                      </td>
-                      <td style={{ padding: '2px 6px 2px 0', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
-                        {r.startDate ?? '—'}
-                      </td>
-                      <td style={{ padding: '2px 0', color: r.endDate ? 'var(--text-muted)' : '#10b981', whiteSpace: 'nowrap' }}>
-                        {r.endDate ? `→ ${r.endDate}` : 'in use'}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      )}
 
       {state === 'ended' ? (
         // Endpoint search resolves URLs via performance.endpoint_dataset_resource_summary,

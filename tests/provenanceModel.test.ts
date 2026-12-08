@@ -7,7 +7,13 @@ import {
   sortEndpoints,
 } from '../src/lib/provenanceModel'
 import type { EndpointState, EndpointStatus } from '../src/lib/provenanceModel'
-import { buildEntityGraph, endpointNodeId, FACTS_NODE_ID } from '../src/lib/entityGraph'
+import {
+  buildEntityGraph,
+  endpointFactsNodeId,
+  endpointNodeId,
+  FACTS_NODE_ID,
+  resourcesNodeId,
+} from '../src/lib/entityGraph'
 import type { EntityProvenance } from '../src/services/provenance'
 
 // Real provenance documents from files.planning.data.gov.uk/entity-provenance/
@@ -144,19 +150,69 @@ describe('endpoint state', () => {
 })
 
 describe('buildEntityGraph', () => {
-  test('one node per endpoint plus facts and entity, one edge per endpoint', () => {
-    const m = buildProvenanceModel(doc(ca))
-    const { nodes, edges } = buildEntityGraph(m, CA_STATUSES, TODAY)
-    expect(nodes.filter((n) => n.type === 'sourceEndpoint')).toHaveLength(4)
+  const m = buildProvenanceModel(doc(ca))
+  const { nodes, edges } = buildEntityGraph(m, CA_STATUSES, TODAY)
+
+  test('one row of endpoint → resources → facts per endpoint, then current facts and entity', () => {
+    for (const type of ['sourceEndpoint', 'endpointResources', 'endpointFacts']) {
+      expect(nodes.filter((n) => n.type === type)).toHaveLength(4)
+    }
     expect(nodes.find((n) => n.id === FACTS_NODE_ID)).toBeDefined()
     expect(nodes.find((n) => n.type === 'entity')?.data).toMatchObject({ entity: 44000001 })
-    expect(edges).toHaveLength(5)
+    expect(nodes).toHaveLength(14)
+    // 3 per row + current facts → entity
+    expect(edges).toHaveLength(13)
+  })
 
-    const ended = edges.find((e) => e.source === endpointNodeId(CA.heDownload))!
-    expect(ended.animated).toBe(false)
-    expect(ended.style?.strokeDasharray).toBeDefined()
-    const active = edges.find((e) => e.source === endpointNodeId(CA.stAlbans))!
-    expect(active.animated).toBe(true)
+  test('each row is chained and laid out on one line', () => {
+    const hash = CA.stAlbans
+    const chain = [endpointNodeId(hash), resourcesNodeId(hash), endpointFactsNodeId(hash), FACTS_NODE_ID]
+    for (let i = 0; i < chain.length - 1; i++) {
+      expect(edges.some((e) => e.source === chain[i] && e.target === chain[i + 1])).toBe(true)
+    }
+    const ys = chain.slice(0, 3).map((id) => nodes.find((n) => n.id === id)!.position.y)
+    expect(new Set(ys).size).toBe(1)
+  })
+
+  test('row edges are styled by endpoint state', () => {
+    const rowEdges = (hash: string) => edges.filter((e) => (e.data as { endpoint?: string })?.endpoint === hash)
+    expect(rowEdges(CA.heDownload)).toHaveLength(3)
+    for (const e of rowEdges(CA.heDownload)) {
+      expect(e.animated).toBe(false)
+      expect(e.style?.strokeDasharray).toBeDefined()
+    }
+    for (const e of rowEdges(CA.stAlbans)) expect(e.animated).toBe(true)
+  })
+})
+
+describe('per-endpoint facts and resources', () => {
+  test('lists current facts first, then superseded ones', () => {
+    const m = buildProvenanceModel(doc(aonb))
+    for (const e of m.endpoints) {
+      const flags = e.facts.map((f) => f.current)
+      expect(flags).toEqual([...flags].sort((a, b) => Number(b) - Number(a)))
+      expect(e.facts.filter((f) => f.current)).toHaveLength(e.currentFactCount)
+    }
+    // the superseded organisation value is still visible on the endpoint that asserted it
+    const superseded = m.endpoints.flatMap((e) => e.facts).filter((f) => !f.current)
+    expect(superseded.map((f) => f.value)).toContain('government-organisation:D1342')
+  })
+
+  test('counts statements and resources per endpoint', () => {
+    const m = buildProvenanceModel(doc(ca))
+    const he = m.endpoints.find((e) => e.endpoint === CA.heDownload)!
+    const name = he.facts.find((f) => f.field === 'name')!
+    expect(name.resourceCount).toBe(he.resources.length)
+    expect(name.statementCount).toBeGreaterThanOrEqual(name.resourceCount)
+    expect(name.lastEntryDate).toBeDefined()
+  })
+
+  test('resource fact counts add up to the statements', () => {
+    const d = doc(ca)
+    const m = buildProvenanceModel(d)
+    const seen = new Map(m.endpoints.flatMap((e) => e.resources).map((r) => [r.resource, r.factCount]))
+    const total = [...seen.values()].reduce((a, b) => a + b, 0)
+    expect(total).toBe(d.statements.length)
   })
 })
 

@@ -16,6 +16,21 @@ export type ResourceSummary = {
   startDate?: string
   endDate?: string
   endpoints: string[]
+  /** Number of this entity's facts the resource asserted. */
+  factCount: number
+}
+
+/** A fact as asserted by one endpoint's resources. */
+export type EndpointFact = {
+  fact: string
+  field: string
+  value: string
+  current: boolean
+  /** Statements from this endpoint's resources. */
+  statementCount: number
+  /** Distinct resources from this endpoint asserting the fact. */
+  resourceCount: number
+  lastEntryDate?: string
 }
 
 export type FactSummary = {
@@ -45,6 +60,8 @@ export type EndpointSummary = {
   /** Current fields that no other endpoint asserts. */
   soleSourceFields: string[]
   currentFactCount: number
+  /** Every fact this endpoint asserted: current first, then superseded. */
+  facts: EndpointFact[]
 }
 
 export type ProvenanceModel = {
@@ -85,16 +102,35 @@ export function buildProvenanceModel(doc: EntityProvenance): ProvenanceModel {
       startDate: blank(r['start-date']),
       endDate: blank(r['end-date']),
       endpoints: r.endpoints ?? [],
+      factCount: 0,
     })
   }
+
+  const factById = new Map((doc.facts ?? []).map((f) => [f.fact, f]))
 
   // fact -> endpoints that assert it, and statement counts
   const factEndpoints = new Map<string, Set<string>>()
   const factStatements = new Map<string, number>()
+  // endpoint -> fact -> accumulated stats
+  type Acc = { statements: number; resources: Set<string>; lastEntryDate?: string }
+  const endpointFacts = new Map<string, Map<string, Acc>>()
+
   for (const s of doc.statements ?? []) {
     factStatements.set(s.fact, (factStatements.get(s.fact) ?? 0) + 1)
+    const res = resources.get(s.resource)
+    if (res) res.factCount += 1
     const eps = factEndpoints.get(s.fact) ?? new Set<string>()
-    for (const ep of resources.get(s.resource)?.endpoints ?? []) eps.add(ep)
+    for (const ep of res?.endpoints ?? []) {
+      eps.add(ep)
+      const byFact = endpointFacts.get(ep) ?? new Map<string, Acc>()
+      const acc = byFact.get(s.fact) ?? { statements: 0, resources: new Set<string>() }
+      acc.statements += 1
+      acc.resources.add(s.resource)
+      const date = s['entry-date']
+      if (date && (!acc.lastEntryDate || date > acc.lastEntryDate)) acc.lastEntryDate = date
+      byFact.set(s.fact, acc)
+      endpointFacts.set(ep, byFact)
+    }
     factEndpoints.set(s.fact, eps)
   }
 
@@ -137,6 +173,26 @@ export function buildProvenanceModel(doc: EntityProvenance): ProvenanceModel {
       ),
     ].sort()
 
+    const facts: EndpointFact[] = [...(endpointFacts.get(e.endpoint) ?? new Map<string, Acc>())]
+      .map(([fact, acc]) => {
+        const f = factById.get(fact)
+        return {
+          fact,
+          field: f?.field ?? '?',
+          value: f?.value ?? '',
+          current: !!f?.current,
+          statementCount: acc.statements,
+          resourceCount: acc.resources.size,
+          lastEntryDate: acc.lastEntryDate,
+        }
+      })
+      .sort(
+        (a, b) =>
+          Number(b.current) - Number(a.current) ||
+          a.field.localeCompare(b.field) ||
+          (b.lastEntryDate ?? '').localeCompare(a.lastEntryDate ?? ''),
+      )
+
     return {
       endpoint: e.endpoint,
       url: e['endpoint-url'],
@@ -151,6 +207,7 @@ export function buildProvenanceModel(doc: EntityProvenance): ProvenanceModel {
       currentFields,
       soleSourceFields,
       currentFactCount: supplied.length,
+      facts,
     }
   })
 

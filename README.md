@@ -37,15 +37,19 @@ Endpoint ─┬─► Endpoint Health
 The **Entity search** tab runs the trace in reverse. Enter an entity number (or paste a `planning.data.gov.uk/entity/…` URL) and the graph shows every endpoint URL that has supplied data for that entity:
 
 ```
-Source endpoint ─┐
-Source endpoint ─┼──► Current facts ──► Entity
-Source endpoint ─┘
+Source endpoint ─► Resources ─► Facts from endpoint ─┐
+Source endpoint ─► Resources ─► Facts from endpoint ─┼─► Current facts ─► Entity
+Source endpoint ─► Resources ─► Facts from endpoint ─┘
 ```
+
+Each endpoint gets its own row, mirroring endpoint search.
 
 | Node | What it does |
 |---|---|
-| **Source endpoint** (one per endpoint) | Endpoint URL, organisation, active/ended status, the resources collected from it, and which current fields it supplies. Fields no other endpoint supplies are outlined. An ended endpoint that is still the only source of a current fact gets a warning. Active endpoints have a button to trace forward in endpoint search |
-| **Current facts** | The entity's current facts, each with a dot per endpoint that asserts it (filled = active, hollow = ended). Click a fact to highlight only the endpoints behind it |
+| **Source endpoint** | Endpoint URL, organisation, licence and active/ended status. An ended endpoint that is still the only source of a current fact gets a warning. Active endpoints have a button to trace forward in endpoint search |
+| **Resources** | Every resource collected from that endpoint, newest first, with how many of the entity's facts each asserted. Resources still in use are highlighted |
+| **Facts from endpoint** | Every fact that endpoint has asserted for the entity: current facts first (tagged "only source" when no other endpoint supplies them), then superseded ones struck through |
+| **Current facts** | The entity's current facts, each with a dot per endpoint that asserts it (filled = active, hollow = ended). Click a fact (here or in a Facts from endpoint node) to highlight only the endpoint rows behind it |
 | **Entity** | The entity from the Planning Data Platform API |
 
 Edges show how many current facts each endpoint supplies. Animated green edges are active endpoints. Dashed grey edges are ended endpoints or endpoints whose facts have all been superseded.

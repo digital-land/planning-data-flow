@@ -1,5 +1,9 @@
-// Builds the entity-search graph: one node per source endpoint on the left,
-// feeding a current-facts node, feeding the entity on the right.
+// Builds the entity-search graph. Each endpoint gets its own row, mirroring
+// endpoint search, and every row feeds the entity's current facts:
+//
+//   Source endpoint → Resources → Facts from endpoint ─┐
+//   Source endpoint → Resources → Facts from endpoint ─┼─► Current facts ─► Entity
+//   Source endpoint → Resources → Facts from endpoint ─┘
 
 import type { Edge, Node } from '@xyflow/react'
 import {
@@ -17,10 +21,14 @@ import type {
 export const FACTS_NODE_ID = 'provenance-facts'
 export const ENTITY_NODE_ID = 'entity'
 
-const ENDPOINT_X = 0
-const FACTS_X = 520
-const ENTITY_X = 1000
-const ENDPOINT_STRIDE = 320
+const COL = {
+  endpoint: 0,
+  resources: 440,
+  endpointFacts: 840,
+  facts: 1300,
+  entity: 1760,
+}
+const ROW_STRIDE = 360
 
 export const STATE_COLOUR: Record<EndpointState, string> = {
   active: '#10b981',
@@ -29,12 +37,19 @@ export const STATE_COLOUR: Record<EndpointState, string> = {
   ended: '#94a3b8',
 }
 
-export type SourceEndpointNodeData = {
+/** Shared by every node in an endpoint's row. */
+export type EndpointRowData = {
   label: string
   summary: EndpointSummary
-  status?: EndpointStatus
   state: EndpointState
 }
+
+export type SourceEndpointNodeData = EndpointRowData & {
+  status?: EndpointStatus
+}
+
+export type EndpointResourcesNodeData = EndpointRowData
+export type EndpointFactsNodeData = EndpointRowData
 
 export type ProvenanceFactsNodeData = {
   label: string
@@ -51,6 +66,12 @@ export type EntityGraphEdgeData = {
 export function endpointNodeId(hash: string): string {
   return `endpoint-${hash}`
 }
+export function resourcesNodeId(hash: string): string {
+  return `resources-${hash}`
+}
+export function endpointFactsNodeId(hash: string): string {
+  return `endpoint-facts-${hash}`
+}
 
 export function buildEntityGraph(
   model: ProvenanceModel,
@@ -62,64 +83,84 @@ export function buildEntityGraph(
   )
   const ordered = sortEndpoints(model.endpoints, states)
 
-  const columnHeight = Math.max(0, (ordered.length - 1) * ENDPOINT_STRIDE)
-  const midY = columnHeight / 2
+  const midY = Math.max(0, ((ordered.length - 1) * ROW_STRIDE) / 2)
 
-  const endpointNodes: Node[] = ordered.map((summary, i) => ({
-    id: endpointNodeId(summary.endpoint),
-    type: 'sourceEndpoint',
-    position: { x: ENDPOINT_X, y: i * ENDPOINT_STRIDE },
-    data: {
-      label: 'Source endpoint',
-      summary,
-      status: statuses.get(summary.endpoint),
-      state: states.get(summary.endpoint) ?? 'unknown',
-    } satisfies SourceEndpointNodeData,
-  }))
+  const nodes: Node[] = []
+  const edges: Edge[] = []
 
-  const factsNode: Node = {
-    id: FACTS_NODE_ID,
-    type: 'provenanceFacts',
-    position: { x: FACTS_X, y: Math.max(0, midY - 120) },
-    data: {
-      label: 'Current facts',
-      facts: model.currentFacts,
-      historicFactCount: model.historicFactCount,
-      endpointStates: Object.fromEntries(states),
-    } satisfies ProvenanceFactsNodeData,
-  }
+  ordered.forEach((summary, i) => {
+    const hash = summary.endpoint
+    const state = states.get(hash) ?? 'unknown'
+    const y = i * ROW_STRIDE
+    const row: EndpointRowData = { label: '', summary, state }
 
-  const entityNode: Node = {
-    id: ENTITY_NODE_ID,
-    type: 'entity',
-    position: { x: ENTITY_X, y: Math.max(0, midY - 120) },
-    data: { label: 'Entity', entity: model.entity },
-  }
-
-  const edges: Edge[] = ordered.map((summary) => {
-    const state = states.get(summary.endpoint) ?? 'unknown'
-    const n = summary.currentFactCount
-    return {
-      id: `e-${summary.endpoint}`,
-      source: endpointNodeId(summary.endpoint),
-      target: FACTS_NODE_ID,
-      animated: state === 'active',
-      label: n > 0 ? `${n} current fact${n === 1 ? '' : 's'}` : 'historic only',
-      style: {
-        stroke: STATE_COLOUR[state],
-        strokeWidth: n > 0 ? 2 : 1,
-        strokeDasharray: state === 'ended' || n === 0 ? '6 4' : undefined,
+    nodes.push(
+      {
+        id: endpointNodeId(hash),
+        type: 'sourceEndpoint',
+        position: { x: COL.endpoint, y },
+        data: { ...row, label: 'Source endpoint', status: statuses.get(hash) } satisfies SourceEndpointNodeData,
       },
-      data: { endpoint: summary.endpoint, state } satisfies EntityGraphEdgeData,
+      {
+        id: resourcesNodeId(hash),
+        type: 'endpointResources',
+        position: { x: COL.resources, y },
+        data: { ...row, label: 'Resources' } satisfies EndpointResourcesNodeData,
+      },
+      {
+        id: endpointFactsNodeId(hash),
+        type: 'endpointFacts',
+        position: { x: COL.endpointFacts, y },
+        data: { ...row, label: 'Facts from endpoint' } satisfies EndpointFactsNodeData,
+      },
+    )
+
+    const n = summary.currentFactCount
+    const dashed = state === 'ended' || n === 0
+    const style = {
+      stroke: STATE_COLOUR[state],
+      strokeWidth: n > 0 ? 2 : 1,
+      strokeDasharray: dashed ? '6 4' : undefined,
     }
+    const data: EntityGraphEdgeData = { endpoint: hash, state }
+    const animated = state === 'active'
+
+    edges.push(
+      { id: `e-endpoint-resources-${hash}`, source: endpointNodeId(hash), target: resourcesNodeId(hash), animated, style, data },
+      { id: `e-resources-facts-${hash}`, source: resourcesNodeId(hash), target: endpointFactsNodeId(hash), animated, style, data },
+      {
+        id: `e-endpoint-facts-current-${hash}`,
+        source: endpointFactsNodeId(hash),
+        target: FACTS_NODE_ID,
+        animated,
+        label: n > 0 ? `${n} current fact${n === 1 ? '' : 's'}` : 'historic only',
+        style,
+        data,
+      },
+    )
   })
 
-  edges.push({
-    id: 'e-facts-entity',
-    source: FACTS_NODE_ID,
-    target: ENTITY_NODE_ID,
-    animated: true,
-  })
+  nodes.push(
+    {
+      id: FACTS_NODE_ID,
+      type: 'provenanceFacts',
+      position: { x: COL.facts, y: Math.max(0, midY - 120) },
+      data: {
+        label: 'Current facts',
+        facts: model.currentFacts,
+        historicFactCount: model.historicFactCount,
+        endpointStates: Object.fromEntries(states),
+      } satisfies ProvenanceFactsNodeData,
+    },
+    {
+      id: ENTITY_NODE_ID,
+      type: 'entity',
+      position: { x: COL.entity, y: Math.max(0, midY - 120) },
+      data: { label: 'Entity', entity: model.entity },
+    },
+  )
 
-  return { nodes: [...endpointNodes, factsNode, entityNode], edges }
+  edges.push({ id: 'e-facts-entity', source: FACTS_NODE_ID, target: ENTITY_NODE_ID, animated: true })
+
+  return { nodes, edges }
 }

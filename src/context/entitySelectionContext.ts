@@ -17,3 +17,9 @@ export const EntitySelectionContext = createContext<EntitySelection>({
 export function useEntitySelection(): EntitySelection {
   return useContext(EntitySelectionContext)
 }
+
+/** True when a fact is selected and this endpoint's row doesn't supply it. */
+export function useRowDimmed(endpoint: string): boolean {
+  const { selectedFact, highlightedEndpoints } = useEntitySelection()
+  return selectedFact != null && !highlightedEndpoints.has(endpoint)
+}
