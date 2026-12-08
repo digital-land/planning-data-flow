@@ -1,16 +1,14 @@
 import { useState } from 'react'
 
-export type ApiSource = 'datasette' | 'pipeline' | 'platform'
+export type ApiSource = 'datasette' | 'platform'
 
 const SOURCE_LABEL: Record<ApiSource, string> = {
   datasette: 'Datasette',
-  pipeline: 'Pipeline Internal API',
   platform: 'Planning Data Platform API',
 }
 
 const SOURCE_COLOR: Record<ApiSource, { bg: string; text: string }> = {
   datasette: { bg: 'rgba(239,68,68,0.12)', text: '#b91c1c' },
-  pipeline:  { bg: 'rgba(59,130,246,0.12)', text: '#1d4ed8' },
   platform:  { bg: 'rgba(16,185,129,0.12)', text: '#065f46' },
 }
 

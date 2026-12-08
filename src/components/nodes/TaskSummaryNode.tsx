@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { Handle, Position } from '@xyflow/react'
 import type { NodeProps } from '@xyflow/react'
-import { getIssueTypeSummary } from '../../services/pipelineInternalApi'
-import type { IssueTypeSummary } from '../../services/pipelineInternalApi'
+import { getIssueTypeSummary } from '../../services/datasette'
+import type { IssueTypeSummary } from '../../services/datasette'
 import ApiInfo from '../ApiInfo'
 
-const API_ENDPOINT = '/performance/issue_type_summary?resource={resource}'
+const API_ENDPOINT = '/performance?sql=select … from endpoint_dataset_issue_type_summary where resource = :resource'
 
 export type TaskSummaryNodeData = {
   label: string
@@ -40,8 +40,8 @@ export default function TaskSummaryNode({ data, selected }: NodeProps) {
     setError(null)
     setIssues([])
 
-    getIssueTypeSummary({ resource: resource_hash })
-      .then(({ items }) => {
+    getIssueTypeSummary(resource_hash)
+      .then((items) => {
         setIssues(items)
         if (!items.length) setError('No issues found for this resource.')
       })
@@ -72,7 +72,7 @@ export default function TaskSummaryNode({ data, selected }: NodeProps) {
               {issues.length} type{issues.length !== 1 ? 's' : ''}
             </span>
           )}
-          <ApiInfo url={API_ENDPOINT} source="pipeline" />
+          <ApiInfo url={API_ENDPOINT} source="datasette" />
         </div>
       </div>
 

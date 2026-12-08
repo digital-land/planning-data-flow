@@ -18,7 +18,7 @@ Endpoint ─┬─► Endpoint Health
 
 | Node | What it does |
 |---|---|
-| **Endpoint** | Input field for an endpoint URL. Looks up the dataset, endpoint hash, and resource hash via the pipeline internal API |
+| **Endpoint** | Input field for an endpoint URL. Looks up the dataset, endpoint hash, and resource hash from Datasette's `performance` database |
 | **Endpoint Health** | Shows the latest collection status for that endpoint |
 | **Resources** | Lists all resources associated with the endpoint; highlights the active one |
 | **Collect** | Process node — represents the collection stage |
@@ -34,13 +34,24 @@ Endpoint ─┬─► Endpoint Health
 
 ## Data sources
 
-Each node is backed by one of three APIs:
+Each node is backed by one of two APIs:
 
-| API | Used for | Local proxy path |
+| API | Used for |
+|---|---|
+| [Planning Data Platform](https://www.planning.data.gov.uk) | Fact, entity and task lookups |
+| [Datasette](https://datasette.planning.data.gov.uk) | Everything else (see below) |
+
+Both send `Access-Control-Allow-Origin: *`, so the browser calls them directly.
+
+Datasette databases used:
+
+| Database | Tables | Nodes |
 |---|---|---|
-| [Planning Data Platform](https://www.planning.data.gov.uk) | Fact and entity lookups | Direct (CORS enabled) |
-| [Pipeline Internal API](https://pipeline-internal-api.development.planning.data.gov.uk) | Endpoint health, resource mapping, issues | `/pipeline-api` |
-| [Datasette](https://datasette.planning.data.gov.uk) | Collect logs, convert status, fact resources | `/datasette` |
+| `performance` | `endpoint_dataset_resource_summary`, `endpoint_dataset_summary`, `endpoint_dataset_issue_type_summary` | Endpoint, Endpoint Health, Task Summary |
+| `digital-land` | `resource_endpoint`, `log`, `converted_resource` | Resources, Collect Log, Convert Status |
+| `{dataset}` (e.g. `conservation-area`) | `fact_resource`, `issue`, `column_field` | Facts, Issues, Column Field Log |
+
+The `performance` tables are built from the same parquet files that previously backed the pipeline internal API's `/performance` endpoints.
 
 Nodes with a light red background are Datasette-backed. The `i` badge on each node shows which API it uses and the endpoint template.
 
@@ -63,7 +74,7 @@ bun install
 bun run dev
 ```
 
-The Vite dev server proxies `/pipeline-api` and `/datasette` to bypass CORS. The Planning Data Platform API is called directly.
+Both APIs are called directly. Set `VITE_DATASETTE_URL=/datasette` to route Datasette through the Vite dev proxy instead.
 
 ---
 
@@ -76,7 +87,6 @@ bun run deploy
 This builds the app and pushes the `dist` folder to the `gh-pages` branch, which GitHub Pages serves at:
 **https://pooleycodes.github.io/planning-data-flow/**
 
-> **Note:** The pipeline internal API and Datasette do not currently send CORS headers, so those nodes will not load data on the live site. Only the Fact and Entity nodes (which use the public Planning Data Platform API) are fully functional in production. To fix this, the upstream APIs need to add `Access-Control-Allow-Origin` headers, or a deployed proxy is required.
 
 ---
 

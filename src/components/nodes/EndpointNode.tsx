@@ -1,12 +1,12 @@
 import { useState, useEffect, useRef } from 'react'
 import { Handle, Position, useReactFlow } from '@xyflow/react'
 import type { NodeProps } from '@xyflow/react'
-import { getDatasetResourceMapping } from '../../services/pipelineInternalApi'
-import type { DatasetResourceMapping } from '../../services/pipelineInternalApi'
+import { getEndpointResourceSummary } from '../../services/datasette'
+import type { EndpointResourceSummary } from '../../services/datasette'
 import ApiInfo from '../ApiInfo'
 import { useEndpointUrl } from '../../context/EndpointUrlContext'
 
-const API_ENDPOINT = '/performance/dataset_resource_mapping?endpoint_url=…'
+const API_ENDPOINT = '/performance?sql=select * from endpoint_dataset_resource_summary where endpoint_url = :endpoint_url'
 
 export type EndpointData = {
   label: string
@@ -40,7 +40,7 @@ export default function EndpointNode({ id, data, selected }: NodeProps) {
   const { updateNodeData } = useReactFlow()
   const { endpointUrl, setEndpointUrl } = useEndpointUrl()
 
-  const [result, setResult] = useState<DatasetResourceMapping | null>(null)
+  const [result, setResult] = useState<EndpointResourceSummary | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -64,18 +64,18 @@ export default function EndpointNode({ id, data, selected }: NodeProps) {
       setError(null)
       setResult(null)
       try {
-        const response = await getDatasetResourceMapping({ endpoint_url: endpointUrl.trim() })
-        const item = response.items[0] ?? null
+        const items = await getEndpointResourceSummary(endpointUrl.trim())
+        const item = items[0] ?? null
         setResult(item)
         if (!item) {
           setError('No results found for this endpoint URL.')
         } else {
           updateNodeData(id, {
             endpoint_url: endpointUrl.trim(),
-            endpoint_hash: item.endpoint as string | undefined,
-            resource_hash: item.resource as string | undefined,
-            dataset: item.dataset as string | undefined,
-            organisation: item.organisation as string | undefined,
+            endpoint_hash: item.endpoint,
+            resource_hash: item.resource,
+            dataset: item.dataset,
+            organisation: item.organisation,
           })
         }
       } catch (e) {
@@ -103,7 +103,7 @@ export default function EndpointNode({ id, data, selected }: NodeProps) {
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
         <strong style={{ fontSize: 13, color: 'var(--text)' }}>{label}</strong>
-        <ApiInfo url={API_ENDPOINT} source="pipeline" />
+        <ApiInfo url={API_ENDPOINT} source="datasette" />
       </div>
 
       <div style={{ position: 'relative' }}>

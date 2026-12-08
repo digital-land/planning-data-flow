@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { Handle, Position } from '@xyflow/react'
 import type { NodeProps } from '@xyflow/react'
-import { getEndpointDatasetSummary } from '../../services/pipelineInternalApi'
-import type { EndpointDatasetSummary } from '../../services/pipelineInternalApi'
+import { getEndpointHealth } from '../../services/datasette'
+import type { EndpointHealth } from '../../services/datasette'
 import ApiInfo from '../ApiInfo'
 
-const API_ENDPOINT = '/performance/endpoint_dataset_summary?endpoint_url=…'
+const API_ENDPOINT = '/performance?sql=select * from endpoint_dataset_summary where endpoint_url = :endpoint_url'
 
 export type EndpointHealthData = {
   label: string
@@ -29,7 +29,7 @@ const STATUS_COLOR: Record<string, string> = {
 export default function EndpointHealthNode({ data, selected }: NodeProps) {
   const { label, endpoint_url } = data as EndpointHealthData
 
-  const [result, setResult] = useState<EndpointDatasetSummary | null>(null)
+  const [result, setResult] = useState<EndpointHealth | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const abortRef = useRef<AbortController | null>(null)
@@ -48,10 +48,10 @@ export default function EndpointHealthNode({ data, selected }: NodeProps) {
     setError(null)
     setResult(null)
 
-    getEndpointDatasetSummary({ endpoint_url })
-      .then((response) => {
-        setResult(response.items[0] ?? null)
-        if (!response.items[0]) setError('No health data found.')
+    getEndpointHealth(endpoint_url)
+      .then((items) => {
+        setResult(items[0] ?? null)
+        if (!items[0]) setError('No health data found.')
       })
       .catch((e: unknown) => {
         if (e instanceof Error && e.name !== 'AbortError') setError(e.message)
@@ -92,7 +92,7 @@ export default function EndpointHealthNode({ data, selected }: NodeProps) {
               {status}
             </span>
           )}
-          <ApiInfo url={API_ENDPOINT} source="pipeline" />
+          <ApiInfo url={API_ENDPOINT} source="datasette" />
         </div>
       </div>
 
