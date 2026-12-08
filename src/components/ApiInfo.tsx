@@ -1,15 +1,17 @@
 import { useState } from 'react'
 
-export type ApiSource = 'datasette' | 'platform'
+export type ApiSource = 'datasette' | 'platform' | 'files'
 
 const SOURCE_LABEL: Record<ApiSource, string> = {
   datasette: 'Datasette',
   platform: 'Planning Data Platform API',
+  files: 'Planning Data Files',
 }
 
 const SOURCE_COLOR: Record<ApiSource, { bg: string; text: string }> = {
   datasette: { bg: 'rgba(239,68,68,0.12)', text: '#b91c1c' },
   platform:  { bg: 'rgba(16,185,129,0.12)', text: '#065f46' },
+  files:     { bg: 'rgba(139,92,246,0.12)', text: '#6d28d9' },
 }
 
 type Props = {
