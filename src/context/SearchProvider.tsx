@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { SearchContext } from './searchContext'
 import type { SearchMode } from './searchContext'
@@ -16,6 +16,21 @@ export default function SearchProvider({ children }: { children: ReactNode }) {
   const [mode, setMode] = useState<SearchMode>(initial.mode)
   const [endpointUrl, setEndpointUrl] = useState(initial.endpointUrl)
   const [entityInput, setEntityInput] = useState(initial.entityInput)
+
+  // Keep the URL in sync so the current search can be shared. Debounced and
+  // replaceState (not pushState) so typing doesn't flood history or trip
+  // browser rate limits on history updates.
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      const url = new URL(window.location.href)
+      url.searchParams.delete('entity')
+      url.searchParams.delete('endpoint')
+      const value = (mode === 'entity' ? entityInput : endpointUrl).trim()
+      if (value) url.searchParams.set(mode, value)
+      if (url.href !== window.location.href) window.history.replaceState(null, '', url)
+    }, 300)
+    return () => window.clearTimeout(id)
+  }, [mode, endpointUrl, entityInput])
 
   const traceEndpoint = useCallback((url: string) => {
     setEndpointUrl(url)
